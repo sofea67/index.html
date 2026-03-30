@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jungle Habitat Tilt Game</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* --- JUNGLE THEME VISUALS --- */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            text-align: center; 
+            /* Add Animated Jungle Background */
+            background-image: url('https://fonts.gstatic.com/s/i/material-design-icons/local_florist/v10/24px.svg'); /* This serves as a pattern, let's make it a scrolling background. */
+            background-size: 100px 100px;
+            animation: scrollJungle 30s linear infinite;
+            margin: 0; 
+            overflow-y: auto; 
+            min-height: 100vh;
+            color: white; /* Make default text readable against the dark jungle */
+        }
+
+        @keyframes scrollJungle {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 100%; }
+        }
+
+        #game-container { 
+            max-width: 600px; 
+            margin: auto; 
+            padding: 20px; 
+            padding-bottom: 80px; 
+            /* Dark Wood Effect for the container */
+            background: linear-gradient(to bottom, #4e342e, #3e2723);
+            border-radius: 30px;
+            border: 10px solid #2e1a17; /* Darker bark border */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        
+        #video-container { 
+            position: relative; 
+            width: 320px; 
+            height: 240px; 
+            margin: 10px auto; 
+            /* Green "Vines" Border */
+            border: 8px solid #2e7d32; 
+            border-radius: 20px; 
+            overflow: hidden; 
+            background: #000; 
+            box-shadow: 0 0 15px rgba(0,255,0,0.3);
+        }
+        #webcam { width: 320px; height: 240px; transform: scaleX(-1); } 
+        
+        .card { 
+            /* Lighten the card slightly but keep background visible */
+            background: rgba(255, 255, 255, 0.9); 
+            padding: 20px; 
+            border-radius: 25px; 
+            box-shadow: 0 8px 25px rgba(0,0,0,0.2); 
+            margin-top: 20px; 
+            min-height: 320px; 
+            position: relative;
+            overflow: hidden; /* Clips the progress bar */
+            color: #333; /* Dark text for question/info */
+        }
+
+        /* Hold-to-Confirm Progress Bar (Now a darker green) */
+        #tilt-progress-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 15px;
+            background: #eee;
+        }
+        #tilt-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: #1b5e20; /* Darker Jungle Green */
+            transition: width 0.1s linear;
+        }
+
+        .emoji { font-size: 5rem; margin: 10px; }
+        .question { font-size: 1.5rem; font-weight: bold; padding: 0 10px; line-height: 1.4; }
+        
+        #status-bar { 
+            display: flex; 
+            justify-content: space-around; 
+            font-weight: bold; 
+            margin-top: 15px; 
+            font-size: 0.9rem; 
+            color: white; 
+            background: rgba(0,0,0,0.5); /* Semi-transparent background */
+            padding: 10px;
+            border-radius: 15px;
+            border: 3px solid #689f38; /* Lighter green border */
+        }
+        .false-zone { color: #ef5350; } /* Slightly softer red */
+        .true-zone { color: #81c784; }  /* Slightly softer green */
+        #loading-text { color: #fff; font-style: italic;}
+        
+        /* Stylized "Try Again" Feedback */
+        #feedback { 
+            position: fixed; 
+            top: 40%; 
+            left: 50%; 
+            transform: translate(-50%, -50%); 
+            font-size: 3rem; 
+            font-weight: bold; 
+            display: none; 
+            padding: 20px; 
+            border-radius: 20px; 
+            z-index: 100; 
+            box-shadow: 0px 15px 30px rgba(0,0,0,0.4); 
+            pointer-events: none; 
+            border: 5px solid;
+        }
+        .correct { background: #c8e6c9; color: #1b5e20; border-color: #388e3c;}
+        .wrong { background: #ffccbc; color: #bf360c; border-color: #d84315;}
+        
+        #explanation { font-size: 1.2rem; color: #4e342e; margin-top: 15px; font-style: italic; min-height: 1.2em; font-weight: bold;}
+        #score-display { font-size: 1.4rem; font-weight: bold; color: #388e3c; margin-bottom: 15px; background: rgba(255,255,255,0.7); display: inline-block; padding: 5px 15px; border-radius: 10px;}
+        #audio-controls { margin: 10px 0 15px; }
+        #audio-status { font-size: 0.95rem; color: #4e342e; font-weight: 600; margin-top: 8px; min-height: 1.2em; }
+        
+        /* JUNGLE BUTTONS - VINE LOOK */
+        button { 
+            padding: 18px 50px; 
+            font-size: 1.4rem; 
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer; 
+            /* Bright "Vine" Orange Gradient */
+            background: linear-gradient(135deg, #ff9800, #e65100);
+            color: white; 
+            border: none; 
+            border-radius: 50px; 
+            transition: 0.2s ease-out; 
+            margin: 25px 0;
+            box-shadow: 0 5px 0 #bf360c, 0 8px 20px rgba(0,0,0,0.3); /* Button "shelf" effect */
+            border: 3px solid #c8e6c9; /* Green vine connection */
+        }
+        button:hover { 
+            transform: translateY(2px); /* Slight press on hover */
+            box-shadow: 0 3px 0 #bf360c, 0 6px 15px rgba(0,0,0,0.2);
+            background: linear-gradient(135deg, #ffa726, #f57c00);
+        }
+        button:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #bf360c, 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        #results-screen { display: none; padding-top: 20px;}
+        .score-big { font-size: 5rem; color: #fbc02d; display: block; margin: 20px; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
+        h1 { font-size: 2.2rem; margin-bottom: 5px; text-shadow: 2px 2px 4px rgba(0,0,0,0.7);}
+        h2 { font-size: 1.8rem; text-shadow: 1px 1px 3px rgba(0,0,0,0.5); color: #fbc02d;}
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>🦁 Jungle Habitat Game 🐬</h1>
+    
+    <div id="video-container">
+        <video id="webcam" autoplay playsinline></video>
+    </div>
+
+    <div id="status-bar">
+        <span class="false-zone">⬅️ TILT LEFT (FALSE)</span>
+        <span id="loading-text">Loading Safari AI...</span>
+        <span class="true-zone">(TRUE) TILT RIGHT ➡️</span>
+    </div>
+
+    <div class="card">
+        <div id="game-play">
+            <div id="score-display">⭐ Score: 0</div>
+            <div id="emoji-display" class="emoji">🦁</div>
+            <div id="question-text" class="question">Preparing your Safari...</div>
+            <div id="audio-controls">
+                <button id="start-audio-btn" onclick="enableAudioAndReplay()">🔊 Start Audio</button>
+                <button id="replay-audio-btn" onclick="replayAudio()">🔁 Replay Audio</button>
+                <div id="audio-status">Audio will help you listen before you answer.</div>
+            </div>
+            <div id="explanation"></div>
+            <button id="next-btn" style="display:none;" onclick="nextQuestion()">Next Quest ➔</button>
+        </div>
+
+        <div id="results-screen">
+            <div class="emoji">🏆</div>
+            <h2>Great Job, Safari Explorer!</h2>
+            <p>Your Final Score:</p>
+            <span id="final-score" class="score-big">0 / 5</span>
+            <button onclick="resetGame()">Play Again 🔄</button>
+        </div>
+
+        <div id="tilt-progress-container">
+            <div id="tilt-progress-fill"></div>
+        </div>
+    </div>
+</div>
+
+<div id="feedback"></div>
+
+<script type="module">
+    // --- LIBRARIES & SETTINGS ---
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js";
+
+    const video = document.getElementById("webcam");
+    const feedbackEl = document.getElementById("feedback");
+    const progressFill = document.getElementById("tilt-progress-fill");
+    const audioStatusEl = document.getElementById("audio-status");
+
+    let faceLandmarker;
+    let currentQ = 0; 
+    let score = 0; 
+    let canAnswer = true; 
+    let hasAttemptedThisQuestion = false;
+    let isAudioPlaying = false;
+
+    // --- Sensitivity & Stabilization Settings ---
+    let tiltHoldCounter = 0; 
+    const REQUIRED_HOLD_FRAMES = 15; // Hold for ~0.5s
+    let lastDetectedSide = null; // 'left' or 'right'
+
+    // --- AUDIO SYSTEM (Native Web Audio + Speech) ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let audioEnabled = false;
+    let availableVoices = [];
+
+    const questionAudios = [
+        "Listen carefully. Lions live in warm, grassy places called the savanna. They do not live in icy places with snow.",
+        "Listen carefully. Monkeys live in the jungle. They climb and swing from tree to tree.",
+        "Listen carefully. Zebras live on land, not in water. They live in grassy places in Africa.",
+        "Listen carefully. Camels can live in the desert. The desert is hot and dry.",
+        "Listen carefully. Dolphins live in water, such as the sea or ocean. They do not live in the forest."
+    ];
+
+    function loadVoices() {
+        availableVoices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    }
+    loadVoices();
+    if (window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function pickVoice() {
+        if (!availableVoices.length) return null;
+        return availableVoices.find(v => /en-(MY|GB|US|AU)/i.test(v.lang))
+            || availableVoices.find(v => /^en/i.test(v.lang))
+            || null;
+    }
+
+    function stopSpeech() {
+        isAudioPlaying = false;
+        tiltHoldCounter = 0;
+        progressFill.style.width = "0%";
+        if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+        }
+    }
+
+    function speakCurrentAudio() {
+        if (!audioEnabled || !window.speechSynthesis || currentQ >= questionAudios.length) return;
+        stopSpeech();
+        isAudioPlaying = true;
+        const utterance = new SpeechSynthesisUtterance(questionAudios[currentQ]);
+        const preferredVoice = pickVoice();
+        if (preferredVoice) utterance.voice = preferredVoice;
+        utterance.lang = preferredVoice?.lang || 'en-US';
+        utterance.rate = 0.85;
+        utterance.pitch = 1;
+        utterance.volume = 1;
+        utterance.onstart = () => {
+            isAudioPlaying = true;
+            tiltHoldCounter = 0;
+            progressFill.style.width = "0%";
+            audioStatusEl.innerText = '🔊 Playing audio... Listen carefully. Tilt is paused.';
+        };
+        utterance.onend = () => {
+            isAudioPlaying = false;
+            audioStatusEl.innerText = '✅ Audio finished. Now tilt your head to answer.';
+        };
+        utterance.onerror = () => {
+            isAudioPlaying = false;
+            audioStatusEl.innerText = 'Audio could not play. Please press Replay Audio.';
+        };
+        window.speechSynthesis.speak(utterance);
+    }
+
+    window.enableAudioAndReplay = () => {
+        audioEnabled = true;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        audioStatusEl.innerText = 'Audio is ready.';
+        speakCurrentAudio();
+    };
+
+    window.replayAudio = () => {
+        if (!audioEnabled) {
+            window.enableAudioAndReplay();
+            return;
+        }
+        speakCurrentAudio();
+    };
+
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'correct') {
+            // "Ding" sound
+            osc.frequency.setValueAtTime(523, audioCtx.currentTime); // C5
+            osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1); // A5
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        } else {
+            // "Buzz" sound
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(110, audioCtx.currentTime); // A2
+            osc.frequency.linearRampToValueAtTime(55, audioCtx.currentTime + 0.2);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+        }
+    }
+
+    // --- GAME CONTENT ---
+    const questions = [
+        { emoji: "🦁", text: "Lions live in the cold Arctic snow.", answer: false, info: "Lions like the warm Savanna with lots of grass!" },
+        { emoji: "🐒", text: "Monkeys like to swing on trees in the jungle.", answer: true, info: "Yes! Monkeys use their tails and arms to swing." },
+        { emoji: "🦓", text: "Zebras live in the ocean.", answer: false, info: "Zebras live on land in the African grasslands." },
+        { emoji: "🐪", text: "Camels can live in the hot, dry desert.", answer: true, info: "Camels can go a long time without drinking water!" },
+        { emoji: "🐬", text: "Dolphins live in the forest.", answer: false, info: "Dolphins are mammals that live in the water!" }
+    ];
+
+    // --- AI SETUP ---
+    async function setupFaceTracking() {
+        try {
+            const filesetResolver = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm");
+            faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+                baseOptions: { 
+                    modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, 
+                    delegate: "GPU" 
+                },
+                outputFaceBlendshapes: true, runningMode: "VIDEO", numFaces: 1
+            });
+            startCamera();
+        } catch (err) {
+            document.getElementById("loading-text").innerText = "AI Load Failed. Use Chrome/Edge.";
+            console.error(err);
+        }
+    }
+
+    // --- CAMERA SETUP ---
+    function startCamera() {
+        navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } }).then((stream) => {
+            video.srcObject = stream;
+            video.addEventListener("loadeddata", predictWebcam);
+            document.getElementById("loading-text").innerText = "Ready! Tilt & Hold Your Head!";
+        }).catch(err => {
+            document.getElementById("loading-text").innerText = "Camera Error! Check permissions.";
+            console.error(err);
+        });
+    }
+
+    // --- GAME LOGIC ---
+    function displayQuestion() {
+        if (currentQ >= questions.length) { showResults(); return; }
+        const q = questions[currentQ];
+        document.getElementById("emoji-display").innerText = q.emoji;
+        document.getElementById("question-text").innerText = q.text;
+        document.getElementById("explanation").innerText = "";
+        document.getElementById("next-btn").style.display = "none";
+        document.getElementById("score-display").innerText = `⭐ Score: ${score}`;
+        feedbackEl.style.display = "none"; feedbackEl.innerText = "";
+        audioStatusEl.innerText = audioEnabled
+            ? 'Question ready. Audio will play now.'
+            : 'Press Start Audio to hear the clue before answering.';
+        stopSpeech();
+        canAnswer = true;
+        hasAttemptedThisQuestion = false;
+        tiltHoldCounter = 0;
+        progressFill.style.width = "0%";
+        if (audioEnabled) {
+            isAudioPlaying = true;
+            audioStatusEl.innerText = 'Question ready. Audio will play now. Tilt is paused.';
+            setTimeout(() => speakCurrentAudio(), 500);
+        } else {
+            isAudioPlaying = false;
+        }
+    }
+
+    window.nextQuestion = () => { feedbackEl.style.display = 'none'; feedbackEl.innerText=''; currentQ++; displayQuestion(); };
+
+    function checkAnswer(userChoice) {
+        if (!canAnswer) return;
+        const isCorrect = userChoice === questions[currentQ].answer;
+        if (isCorrect) {
+            canAnswer = false; // Stop accepting tilts
+            if (!hasAttemptedThisQuestion) score++; // Only score on first try
+            playSound('correct');
+            feedbackEl.innerText = "✅ Excellent!";
+            feedbackEl.className = "correct";
+            feedbackEl.style.display = "block";
+            stopSpeech();
+            document.getElementById("explanation").innerText = questions[currentQ].info;
+            document.getElementById("next-btn").style.display = "inline-block";
+            document.getElementById("score-display").innerText = `⭐ Score: ${score}`;
+            audioStatusEl.innerText = 'Good job! Click Next Quest for the next audio.';
+        } else {
+            playSound('wrong');
+            feedbackEl.innerText = "❌ Uh Oh! Try Again!";
+            feedbackEl.className = "wrong";
+            feedbackEl.style.display = "block";
+            hasAttemptedThisQuestion = true;
+            // Briefly show feedback then hide it so they can try again
+            setTimeout(() => { if(canAnswer) feedbackEl.style.display = "none"; feedbackEl.innerText = ""; }, 1500);
+        }
+    }
+
+    function showResults() {
+        stopSpeech();
+        document.getElementById("game-play").style.display = "none";
+        document.getElementById("results-screen").style.display = "block";
+        document.getElementById("final-score").innerText = `${score} / ${questions.length}`;
+        // Automatically scroll to the bottom so the Play Again button is seen
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    window.resetGame = () => {
+        currentQ = 0; score = 0;
+        document.getElementById("game-play").style.display = "block";
+        document.getElementById("results-screen").style.display = "none";
+        displayQuestion();
+    };
+
+    // --- AI DETECTION LOOP ---
+    let lastVideoTime = -1;
+    async function predictWebcam() {
+        let startTimeMs = performance.now();
+        if (lastVideoTime !== video.currentTime) {
+            lastVideoTime = video.currentTime;
+            const results = faceLandmarker.detectForVideo(video, startTimeMs);
+
+            // STABILIZED TILT DETECTION LOGIC
+            if (results.faceLandmarks && results.faceLandmarks[0] && canAnswer && !isAudioPlaying) {
+                const landmarks = results.faceLandmarks[0];
+                const nose = landmarks[1];
+                const chin = landmarks[152];
+                
+                // Difference in X between nose and chin indicates tilt angle
+                const tiltValue = nose.x - chin.x;
+                let currentSide = null;
+
+                // Precision Threshold: Needs to be a clear, intentional head tilt
+                // increased slightly to 0.025 for better stability
+                if (tiltValue < -0.025) currentSide = 'right'; // TRUE
+                else if (tiltValue > 0.025) currentSide = 'left'; // FALSE
+
+                // --- STABILIZATION LOGIC ---
+                if (currentSide) {
+                    if (currentSide === lastDetectedSide) {
+                        tiltHoldCounter++; // increment the frame counter for this hold
+                    } else {
+                        tiltHoldCounter = 1; // user started tilting to a new side
+                    }
+                    lastDetectedSide = currentSide;
+                } else {
+                    tiltHoldCounter = 0; // head is straight
+                    lastDetectedSide = null;
+                }
+
+                // --- VISUAL PROGRESS FEEDBACK ---
+                const progress = (tiltHoldCounter / REQUIRED_HOLD_FRAMES) * 100;
+                progressFill.style.width = Math.min(progress, 100) + "%";
+
+                // --- CONFIRMED ACTION ---
+                if (tiltHoldCounter >= REQUIRED_HOLD_FRAMES) {
+                    const finalChoice = (lastDetectedSide === 'right'); // RIGHT = TRUE
+                    tiltHoldCounter = 0; // Reset counter immediately
+                    progressFill.style.width = "0%";
+                    checkAnswer(finalChoice);
+                }
+            } else {
+                // If face lost, question locked, or audio is playing, reset the hold progress
+                tiltHoldCounter = 0;
+                progressFill.style.width = "0%";
+            }
+        }
+        window.requestAnimationFrame(predictWebcam);
+    }
+
+    window.addEventListener('beforeunload', () => {
+        stopSpeech();
+        const stream = video.srcObject;
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+        }
+    });
+
+    // --- START ---
+    setupFaceTracking();
+    displayQuestion();
+</script>
+
+</body>
+</html>
